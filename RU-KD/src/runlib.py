@@ -1,7 +1,4 @@
-"""
-Shared helpers: load finished runs and classify them from their args.json
-(robust to run-name changes). Used by pilot3_decision.py and make_paper_artifacts.py.
-"""
+
 import glob, json, os, re
 import numpy as np
 
