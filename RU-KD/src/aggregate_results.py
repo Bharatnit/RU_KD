@@ -1,20 +1,5 @@
 #!/usr/bin/env python
-"""
-Collect all finished runs into paper-ready tables and figures.
 
-    python aggregate_results.py --runs_dir runs --out results
-
-Produces in --out:
-  results_table.csv / .md / .tex   mean ± std over seeds (final-epoch test acc, ECE, NLL,
-                                   train hours, sec/epoch, peak GPU memory, robustness mCA)
-  paired_tests.csv                 RU-KD vs each baseline, paired over shared seeds
-                                   (paired t-test + Wilcoxon + mean difference with 95% CI)
-  fig_lam_m_by_reward.png          lambda*m trajectory per reward (reward-hacking evidence, R2.2/R3a)
-  fig_policy_vs_entropy_*.png      m, tau, lambda vs teacher-entropy decile, per training stage (R3f)
-  fig_policy_hist_*.png            distributions of m, tau, lambda at probed epochs (R3f)
-  fig_policy_correct_wrong.csv     mean actions when the teacher is right vs wrong (R3f)
-Only FINAL-epoch test accuracy is reported (the test set is never used for selection).
-"""
 import argparse, glob, json, os, re
 from collections import defaultdict
 import numpy as np
