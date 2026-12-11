@@ -1,11 +1,5 @@
 #!/usr/bin/env python
-"""
-Run a list of training commands with N jobs in parallel on one GPU.
-Safe to re-run after a Colab disconnect: finished runs are skipped and interrupted
-runs continue from their last epoch (every command is executed with --resume).
 
-    python run_queue.py queues/tier1_pilot.txt --jobs 4 --log_dir logs
-"""
 import argparse, os, shlex, subprocess, sys, time
 
 
@@ -19,7 +13,7 @@ def main():
     os.makedirs(a.log_dir, exist_ok=True)
     cmds = [l.strip() for l in open(a.queue) if l.strip() and not l.strip().startswith("#")]
     cmds = [c if "--resume" in c else c + " --resume" for c in cmds]
-    # drop commands that resolve to the same run (they would collide in one folder)
+   
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import rukd_train as R
     seen, uniq = set(), []
