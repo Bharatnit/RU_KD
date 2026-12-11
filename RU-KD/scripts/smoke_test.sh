@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CPU check of the full pipeline on synthetic data (about a minute). Accuracies are meaningless here.
+
 set -e
 cd "$(dirname "$0")/.."
 OUT=$(mktemp -d)
