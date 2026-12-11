@@ -1,44 +1,4 @@
 #!/usr/bin/env python
-"""
-RU-KD: Reinforced Uncertainty-Aware Knowledge Distillation for Adaptive Model Compression.
-One training script for CIFAR-10, CIFAR-100 and ImageNet-100 (all methods share the same protocol).
-
-Methods (--method):
-  ce        cross-entropy only (student without a teacher; also used to train teachers)
-  kd        Hinton KD with fixed temperature and weights                  [baseline]
-  dkd       Decoupled KD (Zhao et al., CVPR 2022)                         [baseline]
-  ukd       non-RL adaptive KD: per-sample weight from a fixed rule       [simpler baselines]
-            --ukd_weighting {entropy, margin, threshold, gradagree}
-  rukd      RU-KD: uncertainty analyzer (state) + PPO contextual-bandit policy that outputs
-            per-sample distillation actions (gate m, weight lambda; temperature tau optional)
-
-    --method rukd --reward label_align --state_features H,M,V,S,K,E,G,P --policy_lr 1e-3 --fix_tau 4.0
-  NOTE: the argparse defaults of --reward / --state_features / --policy_lr are those of earlier
-  development runs and are kept unchanged so that old logs stay interpretable; always pass the flags above.
-
-  state  H, M, V  teacher entropy, margin, variance (tau = 1)
-         S        teacher-student logit cosine
-         K, E     KL(p_t || p_s) / log C, student entropy / log C
-         G        agreement between the KD and CE gradients
-         P        training progress
-  reward label_align: agreement between sample i's KD gradient and its own ground-truth CE gradient at
-         the classifier layer, scaled by the chosen action, RMS-normalised and clipped to [-5, 5].
-  Other options kept for the ablations / reward comparison:
-         --reward {label_align, label_cos, val_align, val_progress, val_acc, train_loss}
-                  (train_loss = reward of the originally submitted version)
-         --policy_mode {ppo, random}   (random = untrained policy control)
-         --fix_m / --fix_tau / --fix_lam   (factorial ablation)
-         --state_features <subset>     (state ablation; "P" only = without the analyzer)
-         --granularity {sample, batch}
-         --teacher_corrupt f           (unreliable teacher: a fixed fraction f of training samples gets a
-                                        confidently wrong, class-shifted teacher output)
-
-Protocol (identical for every method within a teacher-student pair):
-  * the training set minus a fixed, stratified held-out split (--val_size 5000, --split_seed 2026);
-    the held-out split is used only for validation-based rewards and for reporting val accuracy;
-  * the official test set is never used for training, reward or model selection;
-  * primary metric = test accuracy of the LAST epoch (best-val-epoch test accuracy is also logged).
-"""
 
 import argparse, json, math, os, random, sys, time, glob, contextlib
 from collections import defaultdict
