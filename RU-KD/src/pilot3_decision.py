@@ -1,13 +1,5 @@
 #!/usr/bin/env python
-"""
-Read the pilot-3 runs and recommend the final RU-KD configuration and the MobileNetV2 lr.
 
-    python pilot3_decision.py --root ./work
-
-Prints a comparison table and writes ROOT/decision.json with RUKD_MAIN, MBV2_LR, MBV2_FP32
-and the reasoning. The rules are the ones in RESULTS_ANALYSIS_19Nov.md; check them with your
-supervisor before launching the final queue.
-"""
 import argparse, json, os, sys
 import numpy as np
 
