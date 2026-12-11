@@ -10,7 +10,7 @@ import torch.nn.functional as F
 
 def get_args(argv=None):
     p = argparse.ArgumentParser(description="RU-KD revision experiments")
-    # data
+    
     p.add_argument("--dataset", required=True, choices=["cifar10", "cifar100", "imagenet100", "fake"])
     p.add_argument("--data_dir", default="./data")
     p.add_argument("--val_size", type=int, default=5000, help="held-out split taken from TRAIN")
@@ -19,14 +19,14 @@ def get_args(argv=None):
     p.add_argument("--label_noise", type=float, default=0.0, help="robustness: symmetric noise on train labels")
     p.add_argument("--imbalance_ratio", type=float, default=1.0, help="robustness: CIFAR-LT style, e.g. 100")
     p.add_argument("--workers", type=int, default=4)
-    # models
+    
     p.add_argument("--arch", required=True, help="student (or the model being trained when --method ce)")
     p.add_argument("--teacher_arch", default=None)
     p.add_argument("--teacher_ckpt", default=None)
     p.add_argument("--pretrained", action="store_true",
                    help="ImageNet-1k init for the trained model (use ONLY for ImageNet-100 teachers)")
     p.add_argument("--mdistiller_root", default="./mdistiller")
-    # optimisation (paper protocol defaults)
+    
     p.add_argument("--epochs", type=int, default=100)
     p.add_argument("--batch_size", type=int, default=128)
     p.add_argument("--lr", type=float, default=0.05)
@@ -35,7 +35,7 @@ def get_args(argv=None):
     p.add_argument("--amp", action="store_true", help="bf16 autocast (A100)")
     p.add_argument("--no_amp", action="store_true", help="force fp32 (overrides --amp)")
     p.add_argument("--channels_last", action="store_true")
-    # method
+    
     p.add_argument("--method", required=True, choices=["ce", "kd", "dkd", "ukd", "rukd"])
     p.add_argument("--kd_T", type=float, default=4.0)
     p.add_argument("--kd_ce_w", type=float, default=1.0)
@@ -46,7 +46,7 @@ def get_args(argv=None):
     p.add_argument("--ukd_weighting", default="entropy", choices=["entropy", "margin", "threshold", "gradagree"],
                    help="gradagree = keep KD only where its gradient agrees with the true-label gradient (no RL)")
     p.add_argument("--ukd_threshold", type=float, default=0.5)
-    # RU-KD
+    
     p.add_argument("--warmup", type=int, default=5, help="epochs of plain KD before the policy acts")
     p.add_argument("--tau_min", type=float, default=2.0)
     p.add_argument("--tau_max", type=float, default=6.0)
@@ -79,7 +79,7 @@ def get_args(argv=None):
     p.add_argument("--vf_coef", type=float, default=0.5)
     p.add_argument("--ent_coef", type=float, default=1e-3)
     p.add_argument("--init_log_std", type=float, default=-0.5)
-    # logging
+    
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--out_dir", default="./runs")
     p.add_argument("--run_name", default=None)
@@ -570,7 +570,7 @@ class Policy(nn.Module):
         tau_frac = (args.init_tau - args.tau_min) / (args.tau_max - args.tau_min)
         with torch.no_grad():
             self.mu.bias.copy_(torch.tensor([_logit(args.init_m), _logit(tau_frac), _logit(args.init_lam)]))
-        # which action dims are controlled by the policy (others fixed -> excluded from log-prob)
+        
         self.register_buffer("active", torch.tensor([args.fix_m is None, args.fix_tau is None,
                                                      args.fix_lam is None], dtype=torch.float32))
         self.fixed = (args.fix_m, args.fix_tau, args.fix_lam)
@@ -583,7 +583,7 @@ class Policy(nn.Module):
 
     def logp(self, d, u):
         y = torch.sigmoid(u)
-        jac = torch.log(y.clamp_min(1e-6)) + torch.log((1 - y).clamp_min(1e-6))  # log|dy/du|
+        jac = torch.log(y.clamp_min(1e-6)) + torch.log((1 - y).clamp_min(1e-6))  
         return ((d.log_prob(u) - jac) * self.active).sum(-1)
 
     def entropy(self, d):
@@ -621,7 +621,7 @@ class PPO:
         self.buf = []
         adv = r - v_old
         if adv.numel() > 1:
-            adv = (adv - adv.mean()) / (adv.std() + 1e-8)       # normalised over the whole buffer
+            adv = (adv - adv.mean()) / (adv.std() + 1e-8)       
         out = defaultdict(list)
         n = s.size(0)
         mb = min(self.a.ppo_minibatch, n)
