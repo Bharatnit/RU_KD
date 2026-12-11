@@ -1,10 +1,5 @@
 #!/usr/bin/env python
-"""
-Progress of every queue (or the ones named) without opening run folders by hand.
 
-    python queue_progress.py --root ROOT                 # all queues
-    python queue_progress.py --root ROOT pilot3 -v       # one queue, list every run
-"""
 import argparse, glob, json, os, shlex, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
