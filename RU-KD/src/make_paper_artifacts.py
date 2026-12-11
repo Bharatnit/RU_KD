@@ -1,28 +1,5 @@
 #!/usr/bin/env python
-"""
-Build every table and figure of the revised paper directly from the run folders.
-No number is typed by hand (this is the answer to R2.3: tables can no longer disagree).
 
-    python src/make_paper_artifacts.py --root ./work
-          [--main "<RUKD_MAIN flags>"]     (default: read from ROOT/decision.json)
-
-Writes ROOT/paper_artifacts/:
-  T1_main_results.{tex,md}          main table, matched protocol, mean ± std, Δ and paired p vs KD / DKD
-  T1b_literature.{tex,md}           published 240-epoch numbers, kept SEPARATE (R3j)
-  T2_reward_comparison.{tex,md}     reward designs, final λ·m and τ (R2.2, R3a)
-  T3_unreliable_teacher.{tex,md}    clean / 10/30/50% wrong / weak teacher × all methods (R2.4, R3b)
-  T4_ablation.{tex,md}              which of m, τ, λ is adaptive; state features; granularity (R3e)
-  T5_sensitivity.{tex,md}           warm-up length, temperature range (R3g, R3i)
-  T6_robustness.{tex,md}            CIFAR-100-C, ECE, label noise, long tail (R3b; calibration claim)
-  T7_scalability.{tex,md}           data fraction and student width (R1.6)
-  T8_cost.{tex,md}                  s/epoch by component, peak memory, params, FLOPs (R1.4, R1.5, R2.5, R3c)
-  F1_reward_collapse.png            λ·m and τ over training per reward (R2.2, R3a)
-  F2_corruption_detection.png       λ·m and τ for wrong vs correct teacher outputs, AUROC (R3f)
-  F3_policy_vs_uncertainty.png      actions vs teacher entropy / teacher-student KL (R3f)
-  F4_unreliable_curve.png           accuracy vs fraction of wrong teacher outputs (R3b)
-  F5_sensitivity.png, F6_scalability.png
-  ARTIFACTS.md                      which artifact answers which reviewer comment + caveats found
-"""
 import argparse, glob, json, os, sys
 from collections import defaultdict
 import numpy as np
@@ -57,7 +34,7 @@ def lab(x):
     return PAIR_LABEL.get(x, x)
 
 
-# ------------------------------------------------------------------ output helpers
+
 class Table:
     def __init__(self, name, caption, header):
         self.name, self.caption, self.header, self.rows, self.notes = name, caption, header, [], []
@@ -115,7 +92,7 @@ def fmt_delta(dp):
     return s
 
 
-# ------------------------------------------------------------------ main
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", required=True)
@@ -194,7 +171,7 @@ def main():
         T1b.add([row[0]] + [f"{v:.2f}" for v in row[1:]])
     T1b.write(out)
 
-    # reference pair helpers
+    
     RT, RS, RD = a.ref_teacher, a.ref_student, a.ref_dataset
     ref = lambda cond="clean", pred=None: sel(cond, RD, RT, RS, pred)
 
@@ -202,7 +179,7 @@ def main():
         v = [r["hist"][-1].get(key) for r in rs if r["hist"] and r["hist"][-1].get(key) is not None]
         return f"{np.mean(v):.3f}" if v else "–"
 
-    # ============ T2 reward comparison
+    
     T2 = Table("T2_reward_comparison", f"Reward design ({lab(RT)} → {lab(RS)}, clean teacher). The submitted reward "
                "(−loss) drives λ·m to zero, i.e. it switches distillation off.",
                ["Reward", "State", "Acc.", "ECE", "final λ·m", "final τ", "Δ vs KD"])
@@ -231,7 +208,7 @@ def main():
     T2.notes.append("★ = configuration used for all other experiments.")
     T2.write(out)
 
-    # ============ T3 unreliable teacher × methods (simpler alternatives)
+   
     conds = ["clean", "tc0.1", "tc0.3", "tc0.5", "weak"]
     cond_lab = {"clean": "clean teacher", "tc0.1": "10% wrong", "tc0.3": "30% wrong", "tc0.5": "50% wrong",
                 "weak": "weak teacher (20% data)"}
@@ -260,7 +237,7 @@ def main():
     T3.notes.append("CE does not use the teacher; it is repeated in every column as the no-distillation reference.")
     T3.write(out)
 
-    # ============ T4 ablation
+    
     T4 = Table("T4_ablation", f"Component interactions ({lab(RT)} → {lab(RS)}, clean teacher, same reward as RU-KD). "
                "✓ = controlled by the policy, – = fixed (m=1, τ=4, λ=0.9).",
                ["adaptive m", "adaptive τ", "adaptive λ", "state", "granularity", "Acc.", "Δ vs full RU-KD"])
@@ -282,7 +259,7 @@ def main():
                     "confounded; the table reports this honestly.")
     T4.write(out)
 
-    # ============ T5 sensitivity
+   
     T5 = Table("T5_sensitivity", f"Sensitivity of RU-KD ({lab(RT)} → {lab(RS)}, clean teacher).",
                ["Setting", "Value", "Acc."])
     sens_w, sens_t = defaultdict(list), defaultdict(list)
@@ -296,7 +273,7 @@ def main():
         T5.add(["temperature", k, L.mean_std([L.acc(r) for r in sens_t[k]])[0] + f" ({len(sens_t[k])})"])
     T5.write(out)
 
-    # ============ T6 robustness
+    
     T6 = Table("T6_robustness", "Robustness and calibration. mCA = mean accuracy over the 15 CIFAR-100-C corruptions × "
                "5 severities; ECE with 15 bins.", ["Teacher → Student", "Method", "Clean acc.", "Clean ECE",
                                                    "mCA (C-100-C)", "ECE (C-100-C)", "20% label noise", "40% label noise", "long tail (ρ=100)"])
@@ -313,7 +290,7 @@ def main():
                     L.mean_std([x["mCA"] for x in rob])[0], L.mean_std([x["mECE_corrupt"] for x in rob])[0]] + extra)
     T6.write(out)
 
-    # ============ T7 scalability
+    
     T7 = Table("T7_scalability", "Scalability with training-set size and student capacity (accuracy, %).",
                ["Setting", "Value", "KD", "RU-KD", "Δ"])
     fr_curve = defaultdict(dict)
@@ -332,7 +309,7 @@ def main():
                     L.mean_std([L.acc(r) for r in ru_r])[0], fmt_delta(paired(by_seed(ru_r), by_seed(kd_r)))])
     T7.write(out)
 
-    # ============ T8 cost
+    
     T8 = Table("T8_cost", "Training cost per epoch measured in isolation (one job on one A100, --profile), and model "
                "size. Inference cost of every distilled student equals that of the plain student: the analyzer and "
                "the policy are discarded after training.",
@@ -353,9 +330,9 @@ def main():
     T8.notes.append("FLOPs counted with torch.utils.flop_counter (1 multiply-add = 2 FLOPs).")
     T8.write(out)
 
-    # ============ figures
+    
     if plt is not None:
-        # F1 reward collapse
+       
         NICE = {"train_loss": "Training loss", "val_progress": "Validation progress", "val_align": "Validation alignment",
                 "label_cos": "Label cosine", "label_align": "Label alignment", "val_acc": "Validation accuracy"}
         STY = {"train_loss": ("#d62728", "-"), "val_progress": ("#9467bd", "-"), "val_align": ("#8c564b", "-"),
@@ -378,11 +355,11 @@ def main():
         for x_ in ax: x_.set_xlabel("epoch")
         if curves: ax[0].legend(fontsize=7.5, loc="center right")
         fig.tight_layout(); fig.savefig(os.path.join(out, "F1_reward_collapse.png"), dpi=220); plt.close(fig)
-        # F2 corruption detection
+        
         det = [(r, L.corruption_stats(r["dir"])) for r in runs if r["args"]["method"] == "rukd" and L.condition(r["args"]).startswith("tc")]
         det = [(r, s) for r, s in det if s]
         if det:
-            # paper figure: main configuration only, mean ± std over seeds per corruption level
+            
             mains = [(r, st) for r, st in det if is_main(r["args"])]
             if not mains: mains = det
             byc = {}
@@ -411,7 +388,7 @@ def main():
                     for d in st:
                         f.write(f"{r['name']},{d['epoch']},{d['lm_clean']:.4f},{d['lm_corrupt']:.4f},{d['tau_clean']:.3f},"
                                 f"{d['tau_corrupt']:.3f},{d['frac_off_corrupt']:.3f},{d['frac_off_clean']:.3f},{d['auroc']:.3f}\n")
-        # F3 policy vs uncertainty (main run, clean, seed 0)
+        
         m0 = [r for r in full if r["args"]["seed"] == 0]
         files = sorted(glob.glob(os.path.join(m0[0]["dir"], "probe_ep*.npy"))) if m0 else []
         if files:
@@ -425,7 +402,7 @@ def main():
                     ax[j].set_xlabel("teacher normalised entropy (decile)"); ax[j].set_ylabel(nm)
             ax[0].legend(fontsize=6); fig.tight_layout(); fig.savefig(os.path.join(out, "F3_policy_vs_uncertainty.png"), dpi=220)
             plt.close(fig)
-        # F4 unreliable curve
+        
         xs = {"clean": 0.0, "tc0.1": 0.1, "tc0.3": 0.3, "tc0.5": 0.5}
         if any(len(v) > 1 for v in curve.values()):
             fig = plt.figure(figsize=(5.5, 3.8))
@@ -435,14 +412,14 @@ def main():
                     plt.plot(*zip(*pts), "-o", ms=4, label=mname)
             plt.xlabel("fraction of wrong teacher outputs"); plt.ylabel("test accuracy (%)"); plt.legend(fontsize=6)
             plt.tight_layout(); plt.savefig(os.path.join(out, "F4_unreliable_curve.png"), dpi=220); plt.close()
-        # F5 sensitivity
+       
         if sens_w:
             fig = plt.figure(figsize=(4.5, 3.4)); k = sorted(sens_w)
             mu = [np.mean([L.acc(r) for r in sens_w[w]]) for w in k]
             sd = [np.std([L.acc(r) for r in sens_w[w]]) for w in k]
             plt.errorbar(k, mu, yerr=sd, fmt="-o", capsize=3); plt.xlabel("warm-up epochs"); plt.ylabel("test accuracy (%)")
             plt.tight_layout(); plt.savefig(os.path.join(out, "F5_sensitivity.png"), dpi=220); plt.close()
-        # F6 scalability
+       
         if any(len(v) > 1 for v in fr_curve.values()):
             fig = plt.figure(figsize=(4.5, 3.4))
             for m_, d in fr_curve.items():
@@ -450,7 +427,7 @@ def main():
             plt.xscale("log"); plt.xlabel("% of training data"); plt.ylabel("test accuracy (%)"); plt.legend()
             plt.tight_layout(); plt.savefig(os.path.join(out, "F6_scalability.png"), dpi=220); plt.close()
 
-    # ============ map + automatic caveats
+    
     if any(r["args"]["dataset"] == "imagenet100" for r in runs) and not any(
             is_main(r["args"]) for r in runs if r["args"]["dataset"] == "imagenet100"):
         caveats.append("No finished RU-KD run on ImageNet-100 yet.")
