@@ -1,18 +1,5 @@
 #!/usr/bin/env python
-"""
-Reward comparison under a fully matched setting (Table 6 of the revised paper).
 
-make_paper_artifacts.py writes T2_reward_comparison, which groups every reward run that exists for the
-reference pair (some rewards were run with the earlier 5-feature state or an adaptive temperature).
-This script keeps only runs that differ in the reward alone:
-
-    ResNet32x4 -> ResNet8x4, CIFAR-100, clean teacher, tau fixed at 4, state H,M,V,S,K,E,G,P,
-    warm-up 5, per-sample PPO policy, policy lr 1e-3, seeds 0/1/2.
-
-    python src/make_reward_table_matched.py --root ./work
-
-Writes ROOT/paper_artifacts/T2b_reward_matched.{md,tex}.
-"""
 import argparse, os, sys
 from collections import defaultdict
 
