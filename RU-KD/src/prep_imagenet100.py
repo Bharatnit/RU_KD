@@ -1,12 +1,5 @@
 #!/usr/bin/env python
-"""
-One-off: copy ImageNet-100 (train.X1..train.X4, val.X) to local disk with the shorter side
-resized to 256 px. Decoding small JPEGs is ~5x faster, which is what limits ImageNet-100
-training speed on machines with few CPU cores (e.g. Colab). Training then uses RandomResizedCrop(224) and
-evaluation Resize(256)+CenterCrop(224), as in the standard protocol.
 
-    python prep_imagenet100.py --src ./ImageNet100_raw --dst ./data/imagenet100_256
-"""
 import argparse, os
 from multiprocessing import Pool
 from PIL import Image
