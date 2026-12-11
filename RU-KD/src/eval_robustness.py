@@ -1,17 +1,5 @@
 #!/usr/bin/env python
-"""
-Robustness / calibration evaluation of finished runs (no training needed).
 
-CIFAR-10-C / CIFAR-100-C (Hendrycks & Dietterich, ICLR 2019): 15 corruptions x 5 severities.
-Download once in Colab:
-    wget -q https://zenodo.org/record/3555552/files/CIFAR-100-C.tar && tar -xf CIFAR-100-C.tar
-    wget -q https://zenodo.org/record/2535967/files/CIFAR-10-C.tar  && tar -xf CIFAR-10-C.tar
-
-Usage:
-    python eval_robustness.py --runs "runs/cifar100_*" --cifar_c_dir ./CIFAR-100-C
-Writes <run>/robustness.json with clean acc/ECE, per-corruption accuracy and
-mean corruption accuracy (mCA) + mean corruption ECE.
-"""
 import argparse, glob, json, os, sys
 import numpy as np
 import torch
