@@ -12,7 +12,6 @@ Methods (--method):
   rukd      RU-KD: uncertainty analyzer (state) + PPO contextual-bandit policy that outputs
             per-sample distillation actions (gate m, weight lambda; temperature tau optional)
 
-Paper configuration of RU-KD (used for every RU-KD result in the revised manuscript):
     --method rukd --reward label_align --state_features H,M,V,S,K,E,G,P --policy_lr 1e-3 --fix_tau 4.0
   NOTE: the argparse defaults of --reward / --state_features / --policy_lr are those of earlier
   development runs and are kept unchanged so that old logs stay interpretable; always pass the flags above.
@@ -39,10 +38,8 @@ Protocol (identical for every method within a teacher-student pair):
     the held-out split is used only for validation-based rewards and for reporting val accuracy;
   * the official test set is never used for training, reward or model selection;
   * primary metric = test accuracy of the LAST epoch (best-val-epoch test accuracy is also logged).
-
-Every run writes <out_dir>/<run_name>/args.json, summary.json, history.json, the final student
-checkpoint, and (rukd) per-sample policy probes (probe_epXXX.npy) for the behaviour analysis.
 """
+
 import argparse, json, math, os, random, sys, time, glob, contextlib
 from collections import defaultdict
 
@@ -51,9 +48,6 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-# =====================================================================
-#  Arguments
-# =====================================================================
 def get_args(argv=None):
     p = argparse.ArgumentParser(description="RU-KD revision experiments")
     # data
@@ -140,10 +134,6 @@ def get_args(argv=None):
         a.amp = False
     return a
 
-
-# =====================================================================
-#  Reproducibility
-# =====================================================================
 def _retry(fn, what, tries=6):
     for k in range(tries):
         try:
@@ -166,10 +156,6 @@ def set_seed(seed):
     random.seed(seed); np.random.seed(seed); torch.manual_seed(seed); torch.cuda.manual_seed_all(seed)
     torch.backends.cudnn.benchmark = True
 
-
-# =====================================================================
-#  Data
-# =====================================================================
 CIFAR_STATS = {"cifar10": ((0.4914, 0.4822, 0.4465), (0.2470, 0.2435, 0.2616)),
                "cifar100": ((0.5071, 0.4865, 0.4409), (0.2673, 0.2564, 0.2762))}
 IMNET_STATS = ((0.485, 0.456, 0.406), (0.229, 0.224, 0.225))
@@ -179,7 +165,7 @@ class LabelOverride(torch.utils.data.Dataset):
     """Subset with (optionally) replaced labels; returns (x, y, index)."""
     def __init__(self, base, indices, labels=None, return_index=False):
         self.base, self.indices = base, list(indices)
-        self.labels = labels  # dict idx->label or None
+        self.labels = labels  
         self.return_index = return_index
 
     def __len__(self):
@@ -208,7 +194,7 @@ def stratified_split(targets, val_size, seed, num_classes):
 def subsample(train_idx, targets, args, num_classes, rng):
     targets = np.asarray(targets)
     train_idx = np.asarray(train_idx)
-    if args.imbalance_ratio > 1.0:  # exponential long-tail profile (Cao et al., 2019)
+    if args.imbalance_ratio > 1.0: 
         keep = []
         n_max = max(np.sum(targets[train_idx] == c) for c in range(num_classes))
         for c in range(num_classes):
@@ -232,7 +218,7 @@ def noisy_labels(train_idx, targets, rate, num_classes, rng):
         y = int(targets[j])
         if rng.rand() < rate:
             y_new = int(rng.randint(num_classes - 1))
-            y = y_new if y_new < y else y_new + 1   # symmetric noise to a DIFFERENT class
+            y = y_new if y_new < y else y_new + 1   
             n_flip += 1
         labels[j] = y
     return labels, n_flip
@@ -323,7 +309,7 @@ def build_data(args):
         num_classes = len(base_tr.class_to_idx)
         targets = base_tr.targets
         assert num_classes == 100, f"expected 100 classes, found {num_classes}"
-    else:  # fake
+    else:  
         num_classes = 10
         base_tr = FakeData(1200, num_classes, 0); base_va = base_tr
         test_set = FakeData(400, num_classes, 1)
@@ -350,9 +336,6 @@ def build_data(args):
     return train_loader, val_loader, val_eval_loader, test_loader, info
 
 
-# =====================================================================
-#  Models
-# =====================================================================
 class LogitsOnly(nn.Module):
     """mdistiller CIFAR models return (logits, feats); keep logits."""
     def __init__(self, m):
@@ -363,7 +346,7 @@ class LogitsOnly(nn.Module):
         return out[0] if isinstance(out, (tuple, list)) else out
 
 
-class _Basic(nn.Module):  # CIFAR ResNet-18/34 block (kuangliu-style, 3x3 stem)
+class _Basic(nn.Module):  
     expansion = 1
 
     def __init__(self, i, o, s=1):
@@ -400,7 +383,7 @@ class CifarResNet(nn.Module):
         return self.fc(torch.flatten(F.adaptive_avg_pool2d(x, 1), 1))
 
 
-class TinyNet(nn.Module):  # smoke tests only
+class TinyNet(nn.Module):  
     def __init__(self, num_classes, width=16):
         super().__init__()
         self.f = nn.Sequential(nn.Conv2d(3, width, 3, 2, 1), nn.ReLU(), nn.Conv2d(width, width, 3, 2, 1),
@@ -483,9 +466,6 @@ def count_flops(model, shape, device):
         return None
 
 
-# =====================================================================
-#  Losses
-# =====================================================================
 def kl_per_sample(z_s, z_t, tau):
     """tau^2 * KL(p_t^tau || p_s^tau) per sample; tau: scalar or (B,)."""
     if not torch.is_tensor(tau):
@@ -510,9 +490,6 @@ def dkd_loss(z_s, z_t, y, alpha, beta, T):
     return alpha * tckd + beta * nckd
 
 
-# =====================================================================
-#  Uncertainty analyzer (state)
-# =====================================================================
 FEATURES = ["H", "M", "V", "S", "K", "E", "G", "P"]   # G = gradient agreement at tau=kd_T (needs hook)
 
 
@@ -613,9 +590,6 @@ class RunningRMS:
         return x / (math.sqrt(self.v) + 1e-12)
 
 
-# =====================================================================
-#  Policy + PPO (contextual bandit: episode length 1)
-# =====================================================================
 def _logit(x):
     x = min(max(x, 1e-4), 1 - 1e-4)
     return math.log(x / (1 - x))
@@ -711,9 +685,6 @@ class PPO:
         return {k: float(np.mean(v)) for k, v in out.items()}
 
 
-# =====================================================================
-#  Evaluation
-# =====================================================================
 @torch.no_grad()
 def evaluate(model, loader, device, amp, n_bins=15, return_stats=False):
     model.eval()
@@ -766,9 +737,6 @@ class Timer:
         self.t[key] += time.perf_counter() - t0
 
 
-# =====================================================================
-#  Main training
-# =====================================================================
 def default_run_name(a):
     parts = [a.dataset, f"{a.teacher_arch}-{a.arch}" if a.teacher_arch else a.arch, a.method]
     if a.method == "rukd":
@@ -799,7 +767,7 @@ def main(argv=None):
     import socket
     host = socket.gethostname()
     if os.path.exists(lock):
-        # a lock written on THIS machine by a live rukd_train process = a duplicate of this exact run
+      
         try:
             L = json.load(open(lock))
             alive = (L.get("host") == host and L.get("pid") != os.getpid()
@@ -834,8 +802,7 @@ def main(argv=None):
     summary = {"run": run, "data": info, "student_params": count_params(student),
                "student_flops": count_flops(student, (1, 3, img, img), device)}
 
-    # ---------- teacher sanity check (answers the Fig. 5 entropy question) ----------
-    if teacher is not None:
+        if teacher is not None:
         tv = evaluate(teacher, test_loader, device, args.amp, return_stats=True)
         summary["teacher_test"] = tv
         summary["teacher_params"] = count_params(teacher)
@@ -861,7 +828,7 @@ def main(argv=None):
                                        or (args.method == "ukd" and args.ukd_weighting == "gradagree")) else None
     g_scale = RunningRMS()
     rms = RunningRMS()
-    # unreliable-teacher experiment: fixed per-sample class shift of the teacher logits
+   
     corrupt_shift = None
     if args.teacher_corrupt > 0 and teacher is not None:
         crng = np.random.RandomState(args.split_seed + 7)
@@ -943,7 +910,7 @@ def main(argv=None):
             h_tr = hook.feat if hook is not None else None
             ce = F.cross_entropy(z_s, y)
             store = None
-            # ------------------------------------------------ losses
+           
             if args.method == "ce":
                 loss = ce
             elif args.method == "kd":
@@ -966,11 +933,11 @@ def main(argv=None):
                     w = (label_alignment(z_s.detach(), z_t, y, tt, h_tr) > 0).float()
                 else:
                     w = (p.max(1).values >= args.ukd_threshold).float()
-                w = w / w.mean().clamp_min(1e-6)        # redistribute, keep the mean KD weight = kd_w
+                w = w / w.mean().clamp_min(1e-6)       
                 kd = (w * kl_per_sample(z_s, z_t, args.kd_T)).mean()
                 loss = args.kd_ce_w * ce + args.kd_w * kd
                 agg["kd"].append(kd.item()); agg["w_std"].append(w.std().item())
-            else:  # rukd
+            else:  
                 warm = ep < args.warmup
                 with timer("analyzer_policy"):
                     G = None
@@ -1011,11 +978,11 @@ def main(argv=None):
                 r_align = None
                 if need_reward and args.reward in ("val_align", "label_align", "label_cos"):
                     with timer("reward_eval"):
-                        if args.reward == "val_align":   # first-order validation gain of this sample's KD term
+                        if args.reward == "val_align":  
                             A = kd_alignment(z_s.detach(), z_t, tau, h_tr, val_grad[0], val_grad[1])
-                        elif args.reward == "label_align":  # agreement of KD and true-label gradients
+                        elif args.reward == "label_align":  
                             A = label_alignment(z_s.detach(), z_t, y, tau, h_tr)
-                        else:                               # scale-free agreement (cosine)
+                        else:                               
                             A = label_cosine(z_s.detach(), z_t, y, tau)
                         r_align = lam * m * A
                         if shift is not None:
@@ -1028,7 +995,7 @@ def main(argv=None):
                     H, M, V, p = teacher_stats(z_t)
                     cor = (shift > 0).float() if shift is not None else torch.zeros_like(H)
                     probes.append(torch.stack([H, M, (p.argmax(1) == y).float(), m, tau, lam, cor], 1).cpu())
-            # ------------------------------------------------ student step
+            
             with timer("student_fwd_bwd"):
                 opt.zero_grad(set_to_none=True)
                 loss.backward()
@@ -1036,18 +1003,18 @@ def main(argv=None):
                 opt.step()
             agg["loss"].append(loss.item()); agg["ce"].append(ce.item())
             agg["train_acc"].append((z_s.argmax(1) == y).float().mean().item())
-            # ------------------------------------------------ reward + PPO
+            
             if args.method == "rukd" and store is not None and args.policy_mode == "ppo":
                 with timer("reward_eval"):
                     if args.reward in ("val_align", "label_align", "label_cos"):
                         r = r_align if args.granularity == "sample" else r_align.mean().view(1)
                     elif args.reward == "val_progress":
                         new_loss = val_metrics(*win_val)[0]
-                        r = prev_val_loss - new_loss       # independent of lambda, m, tau by construction
+                        r = prev_val_loss - new_loss       
                         prev_val_loss = new_loss
                     elif args.reward == "val_acc":
                         r = val_metrics(*win_val)[1]
-                    else:                                  # original reward of the submitted paper
+                    else:                                 
                         r = -loss.item()
                 if args.reward == "label_cos":
                     r = r.clamp(-1, 1)
@@ -1065,7 +1032,7 @@ def main(argv=None):
                     with timer("ppo_update"):
                         st = ppo.update()
                     for k, v_ in st.items(): agg["ppo_" + k].append(v_)
-                    win_val = None                          # new validation batch for next window
+                    win_val = None                         
         sched.step()
         if device.type == "cuda": torch.cuda.synchronize()
         sec = time.time() - t0
